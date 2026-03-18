@@ -1,5 +1,3 @@
---- START OF FILE index.html ---
-
 <!DOCTYPE html><html lang="en"><head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
@@ -235,8 +233,8 @@
     <div id="notificationToast" class="notification-toast"></div>
 
     <!-- Audio -->
-    <audio id="winSound" preload="auto"><source src="2000-preview.mp3" type="audio/mpeg"></audio>
-    <audio id="loseSound" preload="auto"><source src="2955-preview.mp3" type="audio/mpeg"></audio>
+    <audio id="winSound" preload="auto"><source src="media/2000-preview.mp3" type="audio/mpeg"></audio>
+    <audio id="loseSound" preload="auto"><source src="media/2955-preview.mp3" type="audio/mpeg"></audio>
 
     <script>
         const API_URL = 'https://draw.ar-lottery01.com/TrxWinGo/TrxWinGo_1M/GetHistoryIssuePage.json';
@@ -253,7 +251,7 @@
         let currentStreakCount = 0;
         let currentStreakType = 'none'; 
 
-        const predictionMethodNames = ['', 'KO HTOO', 'MA CHERRY', 'KO PAING'];
+        const predictionMethodNames = ['', 'KO HTOO', 'MA CHERRY', 'KO PAING', 'MICK'];
 
         function saveState() {
             const state = {
@@ -354,6 +352,7 @@
             }
         }
 
+        // Logic 1: Pattern Recognition (KO HTOO)
         function predictByPatternRecognition(results) {
             if (results.length < 3) return { bigSmall: Math.random() >= 0.5 ? 'BIG' : 'SMALL', confidence: 20 };
             const seq = results.slice(0, 5).map(r => getBigSmall(r.number));
@@ -369,6 +368,7 @@
             return { bigSmall: mostFrequent, confidence: 50 };
         }
 
+        // Logic 2: HashCode (MA CHERRY)
         function predictByHashCode(results) {
             if (results.length < 3) return { bigSmall: Math.random() >= 0.5 ? 'BIG' : 'SMALL', confidence: 20 };
             const lastHash = results[0].blockId || '';
@@ -377,6 +377,7 @@
             return { bigSmall: code % 2 === 0 ? 'BIG' : 'SMALL', confidence: 60 };
         }
 
+        // Logic 3: Hash Gen (KO PAING)
         async function predictByHashGeneration(results) {
             if (results.length < 3) return { bigSmall: Math.random() >= 0.5 ? 'BIG' : 'SMALL', confidence: 20 };
             let seed = '';
@@ -388,6 +389,39 @@
             return { bigSmall: hashNumber % 2 === 0 ? 'BIG' : 'SMALL', confidence: 70, generatedHash: hash.substring(0, 16) };
         }
 
+        // Logic 4: MICK Logic (From predit_code.html)
+        function predictByMickLogic(results) {
+            if (results.length < 5) return { bigSmall: Math.random() >= 0.5 ? 'BIG' : 'SMALL', confidence: 40 };
+
+            // Convert current results to B/S format
+            const bsList = results.map(r => getBigSmall(r.number)[0]); // 'B' or 'S'
+
+            // Logic 1: Pattern Match (Last 3 Digits Logic from MICK)
+            let matchB = 0, matchS = 0;
+            const last3 = bsList.slice(0, 3).join('');
+            
+            for (let i = 1; i < bsList.length - 3; i++) {
+                const check3 = bsList.slice(i, i + 3).join('');
+                if (check3 === last3) {
+                    if (bsList[i-1] === 'B') matchB++; else matchS++;
+                }
+            }
+
+            // Logic 2: Overall Ratio
+            let bTotal = bsList.filter(x => x === 'B').length;
+            let sTotal = bsList.length - bTotal;
+
+            // Final Calculation
+            let finalBScore = (matchB * 2) + bTotal;
+            let finalSScore = (matchS * 2) + sTotal;
+
+            let result = finalBScore >= finalSScore ? 'BIG' : 'SMALL';
+            let diff = Math.abs(finalBScore - finalSScore);
+            let conf = Math.min(98, 65 + (diff * 4));
+
+            return { bigSmall: result, confidence: Math.round(conf) };
+        }
+
         async function predictNextResult(lastKnownResult) {
             if (!lastKnownResult || latestResults.length === 0) return { bigSmall: 'N/A', period: 'N/A', confidence: 0, method: 'N/A' };
             let prediction;
@@ -395,6 +429,7 @@
                 case 1: prediction = predictByPatternRecognition(latestResults); break; 
                 case 2: prediction = predictByHashCode(latestResults); break;        
                 case 3: prediction = await predictByHashGeneration(latestResults); break; 
+                case 4: prediction = predictByMickLogic(latestResults); break;
                 default: prediction = predictByPatternRecognition(latestResults);
             }
             const lastPeriod = lastKnownResult.issueNumber;
@@ -537,14 +572,14 @@
                 pPeriod.innerText = `Period: ${maskPeriodNumber(currentPrediction.period)}`;
                 pVal.innerText = currentPrediction.bigSmall;
                 pVal.className = `prediction-value ${currentPrediction.bigSmall}`;
-                pMethod.innerText = `Network: ${currentPrediction.method}`;
+                pMethod.innerText = `Network: ${currentPrediction.method} (${currentPrediction.confidence}%)`;
             }
         }
 
         function renderMethodButtons() {
             const container = document.getElementById('methodsContainer');
             container.innerHTML = '';
-            for (let i = 1; i <= 3; i++) {
+            for (let i = 1; i <= 4; i++) { // Changed to 4 to include MICK
                 const btn = document.createElement('button');
                 btn.className = `method-btn ${i === currentPredictionMethod ? 'active' : ''}`;
                 btn.innerText = predictionMethodNames[i];
