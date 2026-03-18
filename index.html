@@ -1,0 +1,608 @@
+--- START OF FILE index.html ---
+
+<!DOCTYPE html><html lang="en"><head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>GLOBAL TRX - Web Dashboard</title>
+    <!-- Font Awesome for Icons -->
+    <link href="all.min.css" rel="stylesheet">
+    <!-- Moment Timezone for daily reset logic -->
+    <script src="moment.min.js"></script>
+    <script src="moment-timezone-with-data.min.js"></script>
+    
+    <style>
+        /* CSS Reset to fix width calculations */
+        *, *::before, *::after { box-sizing: border-box; }
+
+        :root {
+            --bg-color: #1e1e2e;
+            --card-bg: #2a2a3e;
+            --text-color: #ffffff;
+            --accent-green: #10b981;
+            --accent-red: #ef4444;
+            --accent-blue: #3b82f6;
+            --border-color: #3e3e5c;
+        }
+
+        body {
+            font-family: 'Helvetica Neue', Arial, sans-serif;
+            background-color: var(--bg-color);
+            color: var(--text-color);
+            margin: 0;
+            padding: 20px;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            min-height: 100vh;
+        }
+
+        .container {
+            width: 100%;
+            max-width: 800px;
+            display: flex;
+            flex-direction: column;
+            gap: 20px;
+        }
+
+        .card {
+            background-color: var(--card-bg);
+            border-radius: 12px;
+            padding: 20px;
+            box-shadow: 0 4px 6px rgba(0, 0, 0, 0.3);
+        }
+
+        h1, h2 { margin: 0 0 15px 0; text-align: center; }
+
+        .header {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            margin-bottom: 10px;
+        }
+
+        .timer {
+            font-size: 1.2em;
+            color: var(--accent-blue);
+            font-weight: bold;
+        }
+
+        /* Methods Selection */
+        .methods-grid {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(100px, 1fr));
+            gap: 10px;
+            margin-bottom: 20px;
+        }
+
+        .method-btn {
+            background-color: var(--bg-color);
+            border: 1px solid var(--border-color);
+            color: var(--text-color);
+            padding: 10px;
+            border-radius: 8px;
+            cursor: pointer;
+            transition: all 0.2s;
+            text-align: center;
+        }
+
+        .method-btn.active {
+            background-color: var(--accent-blue);
+            border-color: var(--accent-blue);
+            font-weight: bold;
+        }
+
+        .method-btn:hover { background-color: #4a4a6a; }
+
+        /* Prediction Box */
+        .prediction-box {
+            background-color: var(--bg-color);
+            border-radius: 8px;
+            padding: 15px;
+            text-align: center;
+            margin-bottom: 20px;
+        }
+
+        .prediction-value { font-size: 2em; font-weight: bold; }
+        .prediction-value.BIG { color: var(--accent-green); }
+        .prediction-value.SMALL { color: var(--accent-red); }
+
+        /* Results Table */
+        .results-table {
+            width: 100%;
+            border-collapse: collapse;
+            font-family: monospace;
+            font-size: 14px;
+        }
+
+        .results-table th, .results-table td {
+            padding: 8px;
+            text-align: left;
+            border-bottom: 1px solid var(--border-color);
+        }
+
+        .results-table th { color: #9ca3af; }
+        .status-win { color: var(--accent-green); }
+        .status-loss { color: var(--accent-red); }
+
+        /* Canvas Container */
+        .canvas-container {
+            width: 100%;
+            margin-top: 20px;
+            background-color: var(--bg-color);
+            border-radius: 8px;
+            overflow: hidden;
+        }
+
+        canvas { width: 100%; height: auto; display: block; }
+
+        .status-bar {
+            text-align: center;
+            font-size: 0.9em;
+            color: #9ca3af;
+            margin-top: 10px;
+        }
+
+        .notification-toast {
+            position: fixed;
+            bottom: 24px;
+            left: 50%;
+            transform: translateX(-50%);
+            color: white;
+            padding: 14px 28px;
+            border-radius: 40px;
+            font-weight: 600;
+            font-size: 1rem;
+            letter-spacing: 0.5px;
+            box-shadow: 0 10px 30px rgba(0,0,0,0.5);
+            z-index: 9999;
+            backdrop-filter: blur(5px);
+            display: none;
+            align-items: center;
+            gap: 10px;
+            animation: slideUp 0.3s ease;
+        }
+
+        .notification-toast.win {
+            background: linear-gradient(145deg, #10b981, #059669);
+            border: 1px solid #34d399;
+        }
+
+        .notification-toast.lose {
+            background: linear-gradient(145deg, #ef4444, #b91c1c);
+            border: 1px solid #f87171;
+        }
+
+        .notification-toast.show { display: flex; }
+
+        @keyframes slideUp {
+            from { opacity: 0; transform: translate(-50%, 20px); }
+            to { opacity: 1; transform: translate(-50%, 0); }
+        }
+
+    </style>
+</head>
+<body>
+
+    <!-- MAIN APP -->
+    <div class="container" id="mainApp">
+        <div class="card">
+            <div class="header">
+                <h2>GLOBAL TRX</h2>
+                <div>
+                    <div class="timer">Next: <span id="timer">--</span>s</div>
+                </div>
+            </div>
+            <div class="status-bar" id="status">Connecting to API...</div>
+        </div>
+
+        <div class="card">
+            <h3>Prediction Method</h3>
+            <div class="methods-grid" id="methodsContainer">
+            </div>
+
+            <div class="prediction-box">
+                <div style="font-size: 0.9em; color: #9ca3af;">Next Period Prediction</div>
+                <div id="predictionPeriod" style="margin-bottom: 5px;">---</div>
+                <div id="predictionValue" class="prediction-value">---</div>
+                <div id="predictionMethod" style="font-size: 0.9em; margin-top: 5px; color: #9ca3af;">Network: --</div>
+            </div>
+        </div>
+
+        <div class="card">
+            <h3>Winrate Tracking (Last 20 Periods)</h3>
+            <div class="canvas-container">
+                <canvas id="winrateCanvas" width="800" height="600"></canvas>
+            </div>
+        </div>
+
+        <div class="card">
+            <h3>Last 10 Results</h3>
+            <table class="results-table">
+                <thead>
+                    <tr>
+                        <th>Period</th>
+                        <th>Hash</th>
+                        <th>Result</th>
+                        <th>W/L</th>
+                    </tr>
+                </thead>
+                <tbody id="resultsBody">
+                </tbody>
+            </table>
+        </div>
+    </div>
+
+    <div id="notificationToast" class="notification-toast"></div>
+
+    <!-- Audio -->
+    <audio id="winSound" preload="auto"><source src="2000-preview.mp3" type="audio/mpeg"></audio>
+    <audio id="loseSound" preload="auto"><source src="2955-preview.mp3" type="audio/mpeg"></audio>
+
+    <script>
+        const API_URL = 'https://draw.ar-lottery01.com/TrxWinGo/TrxWinGo_1M/GetHistoryIssuePage.json';
+        
+        let latestResults = [];
+        let lastIssueNumber = '';
+        let currentPrediction = null;
+        let currentPredictionMethod = 1; 
+        let currentTimerSeconds = 55;
+        
+        let predictionHistory = []; 
+        let longestWinStreak = 0;
+        let longestLossStreak = 0;
+        let currentStreakCount = 0;
+        let currentStreakType = 'none'; 
+
+        const predictionMethodNames = ['', 'KO HTOO', 'MA CHERRY', 'KO PAING'];
+
+        function saveState() {
+            const state = {
+                predictionHistory,
+                longestWinStreak,
+                longestLossStreak,
+                currentStreakCount,
+                currentStreakType,
+                lastDate: moment().tz('Asia/Yangon').format('YYYY-MM-DD')
+            };
+            localStorage.setItem('trx_web_state', JSON.stringify(state));
+        }
+
+        function loadState() {
+            const saved = localStorage.getItem('trx_web_state');
+            if (saved) {
+                const state = JSON.parse(saved);
+                const nowYangon = moment().tz('Asia/Yangon').format('YYYY-MM-DD');
+                if (state.lastDate !== nowYangon) {
+                    resetStats();
+                } else {
+                    predictionHistory = state.predictionHistory || [];
+                    longestWinStreak = state.longestWinStreak || 0;
+                    longestLossStreak = state.longestLossStreak || 0;
+                    currentStreakCount = state.currentStreakCount || 0;
+                    currentStreakType = state.currentStreakType || 'none';
+                }
+            } else {
+                resetStats();
+            }
+        }
+
+        function resetStats() {
+            predictionHistory = [];
+            longestWinStreak = 0;
+            longestLossStreak = 0;
+            currentStreakCount = 0;
+            currentStreakType = 'none';
+            saveState();
+        }
+
+        function getBigSmall(number) {
+            return number >= 5 ? 'BIG' : 'SMALL';
+        }
+
+        function maskPeriodNumber(issueNumber) {
+            if (!issueNumber) return '---';
+            const str = issueNumber.toString();
+            if (str.length < 8) return str;
+            return str.substring(0, 3) + '**' + str.substring(str.length - 4);
+        }
+
+        function formatHash(hash) {
+            if (!hash) return '';
+            if (hash.length < 4) return '**' + hash;
+            return '**' + hash.substring(hash.length - 4);
+        }
+
+        async function sha256(message) {
+            const msgBuffer = new TextEncoder().encode(message);
+            const hashBuffer = await crypto.subtle.digest('SHA-256', msgBuffer);
+            const hashArray = Array.from(new Uint8Array(hashBuffer));
+            return hashArray.map(b => b.toString(16).padStart(2, '0')).join('');
+        }
+        
+        function showNotification(isWin) {
+            const toast = document.getElementById('notificationToast');
+            const winAudio = document.getElementById('winSound');
+            const loseAudio = document.getElementById('loseSound');
+
+            toast.className = 'notification-toast';
+            
+            if (isWin) {
+                toast.innerHTML = '<i class="fas fa-check-circle"></i> WINNER!';
+                toast.classList.add('win', 'show');
+                if(winAudio) { winAudio.currentTime = 0; winAudio.play().catch(()=>{}); }
+            } else {
+                toast.innerHTML = '<i class="fas fa-times-circle"></i> LOSER!';
+                toast.classList.add('lose', 'show');
+                if(loseAudio) { loseAudio.currentTime = 0; loseAudio.play().catch(()=>{}); }
+            }
+
+            setTimeout(() => { toast.classList.remove('show'); }, 3500);
+        }
+
+        async function fetchTRXResults() {
+            try {
+                const timestamp = Date.now();
+                const response = await fetch(`${API_URL}?ts=${timestamp}`);
+                const data = await response.json();
+                if (data && data.data && data.data.list) {
+                    return data.data.list.slice(0, 10);
+                }
+                return [];
+            } catch (error) {
+                updateStatus("Error connecting to API");
+                return [];
+            }
+        }
+
+        function predictByPatternRecognition(results) {
+            if (results.length < 3) return { bigSmall: Math.random() >= 0.5 ? 'BIG' : 'SMALL', confidence: 20 };
+            const seq = results.slice(0, 5).map(r => getBigSmall(r.number));
+            let isAlt = true;
+            for(let i=1; i<seq.length; i++) { if(seq[i] === seq[i-1]) isAlt = false; }
+            let isStreak = true;
+            for(let i=1; i<seq.length; i++) { if(seq[i] !== seq[0]) isStreak = false; }
+            if (isAlt) return { bigSmall: seq[0] === 'BIG' ? 'SMALL' : 'BIG', confidence: 75 };
+            if (isStreak) return { bigSmall: seq[0], confidence: 65 };
+            const bigSmallCount = { BIG: 0, SMALL: 0 };
+            results.forEach(result => { bigSmallCount[getBigSmall(result.number)]++; });
+            let mostFrequent = bigSmallCount.BIG > bigSmallCount.SMALL ? 'BIG' : 'SMALL';
+            return { bigSmall: mostFrequent, confidence: 50 };
+        }
+
+        function predictByHashCode(results) {
+            if (results.length < 3) return { bigSmall: Math.random() >= 0.5 ? 'BIG' : 'SMALL', confidence: 20 };
+            const lastHash = results[0].blockId || '';
+            const lastChar = lastHash.slice(-1);
+            const code = lastChar.charCodeAt(0);
+            return { bigSmall: code % 2 === 0 ? 'BIG' : 'SMALL', confidence: 60 };
+        }
+
+        async function predictByHashGeneration(results) {
+            if (results.length < 3) return { bigSmall: Math.random() >= 0.5 ? 'BIG' : 'SMALL', confidence: 20 };
+            let seed = '';
+            results.slice(0, 3).forEach(r => { seed += r.number.toString(); if (r.blockId) seed += r.blockId.slice(-4); });
+            seed += Date.now().toString();
+            const hash = await sha256(seed);
+            const hashSegment = hash.substring(0, 8);
+            const hashNumber = parseInt(hashSegment, 16);
+            return { bigSmall: hashNumber % 2 === 0 ? 'BIG' : 'SMALL', confidence: 70, generatedHash: hash.substring(0, 16) };
+        }
+
+        async function predictNextResult(lastKnownResult) {
+            if (!lastKnownResult || latestResults.length === 0) return { bigSmall: 'N/A', period: 'N/A', confidence: 0, method: 'N/A' };
+            let prediction;
+            switch (currentPredictionMethod) {
+                case 1: prediction = predictByPatternRecognition(latestResults); break; 
+                case 2: prediction = predictByHashCode(latestResults); break;        
+                case 3: prediction = await predictByHashGeneration(latestResults); break; 
+                default: prediction = predictByPatternRecognition(latestResults);
+            }
+            const lastPeriod = lastKnownResult.issueNumber;
+            const numericPart = parseInt(lastPeriod.substring(3)) + 1;
+            const nextPeriod = lastPeriod.substring(0, 3) + numericPart.toString().padStart(8, '0');
+            return { bigSmall: prediction.bigSmall, period: nextPeriod, confidence: prediction.confidence, method: predictionMethodNames[currentPredictionMethod], generatedHash: prediction.generatedHash || null };
+        }
+
+        function addToHistory(isWin) {
+            predictionHistory.unshift(isWin);
+            if (predictionHistory.length > 100) predictionHistory.pop();
+            if (isWin) {
+                if (currentStreakType === 'win') currentStreakCount++; else { currentStreakType = 'win'; currentStreakCount = 1; }
+                if (currentStreakCount > longestWinStreak) longestWinStreak = currentStreakCount;
+            } else {
+                if (currentStreakType === 'loss') currentStreakCount++; else { currentStreakType = 'loss'; currentStreakCount = 1; }
+                if (currentStreakCount > longestLossStreak) longestLossStreak = currentStreakCount;
+            }
+            saveState();
+        }
+
+        function calculateWinrate() {
+            const historySlice = predictionHistory.slice(0, 20);
+            if (historySlice.length === 0) return { wins: 0, losses: 0, winrate: 0 };
+            const wins = historySlice.filter(r => r).length;
+            const losses = historySlice.length - wins;
+            return { wins, losses, winrate: Math.round((wins / historySlice.length) * 100) };
+        }
+
+        function drawWinrateGraph() {
+            const canvas = document.getElementById('winrateCanvas');
+            const ctx = canvas.getContext('2d');
+            const width = canvas.width;
+            const height = canvas.height;
+            ctx.fillStyle = '#1e1e2e';
+            ctx.fillRect(0, 0, width, height);
+            const { wins, losses, winrate } = calculateWinrate();
+            const graphWidth = 700;
+            const graphHeight = 280;
+            const graphX = (width - graphWidth) / 2;
+            const graphY = 60;
+            ctx.fillStyle = 'rgba(255, 255, 255, 0.05)';
+            ctx.fillRect(graphX - 10, graphY - 10, graphWidth + 20, graphHeight + 20);
+            ctx.strokeStyle = 'rgba(255, 255, 255, 0.1)';
+            ctx.lineWidth = 1;
+            for (let i = 0; i <= 4; i++) {
+                const y = graphY + (graphHeight / 4) * i;
+                ctx.beginPath(); ctx.moveTo(graphX, y); ctx.lineTo(graphX + graphWidth, y); ctx.stroke();
+            }
+            ctx.strokeStyle = 'rgba(255, 255, 255, 0.3)';
+            ctx.lineWidth = 2;
+            ctx.beginPath();
+            ctx.moveTo(graphX, graphY); ctx.lineTo(graphX, graphY + graphHeight); ctx.lineTo(graphX + graphWidth, graphY + graphHeight);
+            ctx.stroke();
+            ctx.fillStyle = 'rgba(255, 255, 255, 0.7)';
+            ctx.font = '12px Helvetica';
+            ctx.textAlign = 'right';
+            for (let i = 0; i <= 4; i++) {
+                const y = graphY + (graphHeight / 4) * i;
+                ctx.fillText(`${100 - (i * 25)}%`, graphX - 10, y + 4);
+            }
+            if (predictionHistory.length > 0) {
+                const displayCount = Math.min(predictionHistory.length, 20);
+                const barWidth = graphWidth / displayCount;
+                for (let i = 0; i < displayCount; i++) {
+                    const isWin = predictionHistory[i];
+                    const x = graphX + i * barWidth;
+                    const barHeight = graphHeight * 0.6;
+                    const y = graphY + graphHeight - barHeight - 20;
+                    const gradient = ctx.createLinearGradient(x, y + barHeight, x, y);
+                    gradient.addColorStop(0, isWin ? '#10b981' : '#ef4444');
+                    gradient.addColorStop(1, isWin ? '#34d399' : '#f87171');
+                    ctx.fillStyle = gradient;
+                    ctx.fillRect(x + 2, y, barWidth - 4, barHeight);
+                }
+                if (predictionHistory.length > 1) {
+                    ctx.strokeStyle = '#3b82f6';
+                    ctx.lineWidth = 3;
+                    ctx.beginPath();
+                    for (let i = 0; i < displayCount; i++) {
+                        const x = graphX + i * barWidth + barWidth / 2;
+                        const slice = predictionHistory.slice(0, i + 1);
+                        const w = slice.filter(r => r).length;
+                        const wr = (w / slice.length) * 100;
+                        const y = graphY + graphHeight - (wr / 100) * graphHeight;
+                        if (i === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y);
+                    }
+                    ctx.stroke();
+                }
+            }
+            ctx.fillStyle = '#ffffff';
+            ctx.font = 'bold 32px Helvetica';
+            ctx.textAlign = 'center';
+            ctx.fillText('WINRATE TRACKING', width / 2, 40);
+            ctx.font = 'bold 36px Helvetica';
+            ctx.fillText(`${winrate}%`, width / 2, graphY + graphHeight + 45);
+            ctx.font = '18px Helvetica';
+            ctx.fillStyle = '#10b981';
+            ctx.textAlign = 'left';
+            ctx.fillText(`WINS: ${wins}`, width / 2 - 180, graphY + graphHeight + 75);
+            ctx.fillStyle = '#ef4444';
+            ctx.textAlign = 'right';
+            ctx.fillText(`LOSSES: ${losses}`, width / 2 + 180, graphY + graphHeight + 75);
+            ctx.fillStyle = '#ffffff';
+            ctx.textAlign = 'center';
+            ctx.font = '16px Helvetica';
+            ctx.fillText(`LAST 20 RESULTS`, width / 2, graphY + graphHeight + 100);
+            const streakStartY = graphY + graphHeight + 130;
+            let streakText = `Current Streak: ${currentStreakCount} ${currentStreakType === 'win' ? 'Wins' : (currentStreakType === 'loss' ? 'Losses' : '-')}`;
+            ctx.fillStyle = currentStreakType === 'win' ? '#10b981' : (currentStreakType === 'loss' ? '#ef4444' : '#ffffff');
+            ctx.font = 'bold 16px Helvetica';
+            ctx.fillText(streakText, width / 2, streakStartY);
+            ctx.fillStyle = '#9ca3af';
+            ctx.font = '14px Helvetica';
+            ctx.fillText(`Longest Win Streak: ${longestWinStreak}  |  Longest Loss Streak: ${longestLossStreak}`, width / 2, streakStartY + 25);
+            ctx.fillStyle = '#6b7280';
+            ctx.font = '14px Helvetica';
+            ctx.fillText('Developer-PaiZinHtet', width / 2, height - 20);
+        }
+
+        function updateStatus(text) { document.getElementById('status').innerText = text; }
+
+        function renderResultsTable() {
+            const tbody = document.getElementById('resultsBody');
+            tbody.innerHTML = '';
+            latestResults.forEach(res => {
+                const tr = document.createElement('tr');
+                const bigSmall = getBigSmall(res.number);
+                const statusClass = res.predictionStatus === '✅' ? 'status-win' : (res.predictionStatus === '❌' ? 'status-loss' : '');
+                tr.innerHTML = `<td>${maskPeriodNumber(res.issueNumber)}</td><td>${formatHash(res.blockId)}</td><td>${res.number} - ${bigSmall}</td><td class="${statusClass}">${res.predictionStatus || '-'}</td>`;
+                tbody.appendChild(tr);
+            });
+        }
+
+        function updatePredictionUI() {
+            const pVal = document.getElementById('predictionValue');
+            const pPeriod = document.getElementById('predictionPeriod');
+            const pMethod = document.getElementById('predictionMethod');
+            if (currentPrediction) {
+                pPeriod.innerText = `Period: ${maskPeriodNumber(currentPrediction.period)}`;
+                pVal.innerText = currentPrediction.bigSmall;
+                pVal.className = `prediction-value ${currentPrediction.bigSmall}`;
+                pMethod.innerText = `Network: ${currentPrediction.method}`;
+            }
+        }
+
+        function renderMethodButtons() {
+            const container = document.getElementById('methodsContainer');
+            container.innerHTML = '';
+            for (let i = 1; i <= 3; i++) {
+                const btn = document.createElement('button');
+                btn.className = `method-btn ${i === currentPredictionMethod ? 'active' : ''}`;
+                btn.innerText = predictionMethodNames[i];
+                btn.onclick = async () => {
+                    currentPredictionMethod = i;
+                    renderMethodButtons();
+                    if (latestResults.length > 0) {
+                        currentPrediction = await predictNextResult(latestResults[0]);
+                        updatePredictionUI();
+                    }
+                };
+                container.appendChild(btn);
+            }
+        }
+
+        async function updateLoop() {
+            const newResults = await fetchTRXResults();
+            if (newResults.length > 0 && newResults[0].issueNumber !== lastIssueNumber) {
+                currentTimerSeconds = 55;
+                if (currentPrediction && newResults[0].issueNumber === currentPrediction.period) {
+                    const isWin = getBigSmall(newResults[0].number) === currentPrediction.bigSmall;
+                    newResults[0].predictionStatus = isWin ? '✅' : '❌';
+                    addToHistory(isWin);
+                    showNotification(isWin);
+                }
+                if (latestResults.length > 0) {
+                    for (let i = 0; i < newResults.length; i++) {
+                        const oldEntry = latestResults.find(o => o.issueNumber === newResults[i].issueNumber);
+                        if (oldEntry && oldEntry.predictionStatus) newResults[i].predictionStatus = oldEntry.predictionStatus;
+                    }
+                }
+                latestResults = newResults;
+                lastIssueNumber = newResults[0].issueNumber;
+                currentPrediction = await predictNextResult(latestResults[0]);
+                renderResultsTable();
+                updatePredictionUI();
+                drawWinrateGraph();
+                updateStatus(`Updated: ${new Date().toLocaleTimeString()}`);
+            }
+        }
+
+        function timerLoop() {
+            currentTimerSeconds -= 1;
+            if (currentTimerSeconds < 0) currentTimerSeconds = 55;
+            document.getElementById('timer').innerText = currentTimerSeconds;
+        }
+
+        function startAppLogic() {
+            loadState();
+            renderMethodButtons();
+            drawWinrateGraph();
+            updateLoop();
+            setInterval(updateLoop, 3000);
+            setInterval(timerLoop, 1000);
+        }
+
+        document.addEventListener('DOMContentLoaded', () => {
+            startAppLogic();
+        });
+    </script>
+</body></html>
